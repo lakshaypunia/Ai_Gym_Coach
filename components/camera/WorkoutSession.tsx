@@ -11,10 +11,9 @@ import { AngleReadout } from "@/components/hud/AngleReadout";
 import { SessionSummaryModal } from "@/components/summary/SessionSummaryModal";
 import { useSessionStore } from "@/lib/store/sessionStore";
 import { getExerciseConfig } from "@/lib/exercises/configs";
-import { RepCounterFsm } from "@/lib/exercises/fsm";
+import { RepTracker } from "@/lib/exercises/repTracker";
 import { FeedbackEngine } from "@/lib/exercises/feedback";
 import { ActivityGate } from "@/lib/exercises/activityGate";
-import { computePrimaryAngle, isInWorkingPosition, isPrimaryVisible } from "@/lib/exercises/primary";
 import { setCuesEnabled, speak, stopSpeaking } from "@/lib/audio/speak";
 import type { ExerciseSummary } from "@/lib/exercises/list";
 import type { FormRule } from "@/lib/exercises/types";
@@ -39,6 +38,7 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
   const startNewSet = useSessionStore((state) => state.startNewSet);
   const cameraError = useSessionStore((state) => state.cameraError);
   const repCount = useSessionStore((state) => state.repCount);
+  const sideReps = useSessionStore((state) => state.sideReps);
   const setStatus = useSessionStore((state) => state.setStatus);
   const setCameraError = useSessionStore((state) => state.setCameraError);
   const setExerciseId = useSessionStore((state) => state.setExerciseId);
@@ -54,10 +54,13 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
   const [poseError, setPoseError] = useState<string | null>(null);
   const [bannerRule, setBannerRule] = useState<FormRule | null>(null);
   const [primaryAngle, setPrimaryAngle] = useState<number | null>(null);
+  const [angleLabel, setAngleLabel] = useState<string | null>(null);
   const [sessionStats, setSessionStats] = useState<SessionStats | null>(null);
 
   const exerciseConfig = getExerciseConfig(exercise.id);
-  const fsmRef = useRef<RepCounterFsm | null>(null);
+  // Bicep curl and lunge count left and right separately.
+  const sided = !!(exerciseConfig?.bilateral || exerciseConfig?.repSide);
+  const repTrackerRef = useRef<RepTracker | null>(null);
   const feedbackEngineRef = useRef<FeedbackEngine | null>(null);
   const activityGateRef = useRef(new ActivityGate());
   const lastAngleUpdateAtRef = useRef(0);
@@ -66,9 +69,7 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
     setCuesEnabled(true);
     activityGateRef.current.reset();
     setExerciseId(exercise.id);
-    fsmRef.current = exerciseConfig
-      ? new RepCounterFsm(exerciseConfig.downThresholdDeg, exerciseConfig.upThresholdDeg)
-      : null;
+    repTrackerRef.current = exerciseConfig ? new RepTracker(exerciseConfig) : null;
     feedbackEngineRef.current = exerciseConfig ? new FeedbackEngine(exerciseConfig) : null;
     return () => {
       // Leaving the page: nothing queued may keep talking.
@@ -83,28 +84,28 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
     // is counted and no cue is spoken behind the summary popup.
     if (useSessionStore.getState().phase !== "active") return;
 
-    const fsm = fsmRef.current;
-    if (!fsm || !exerciseConfig || !frame) return;
+    const tracker = repTrackerRef.current;
+    if (!tracker || !exerciseConfig || !frame) return;
 
-    const angle = computePrimaryAngle(exerciseConfig, frame);
+    const { angle, angleLabel: label, reps, inRep } = tracker.update(frame);
     if (angle === null) return;
 
     if (frame.timestampMs - lastAngleUpdateAtRef.current >= ANGLE_READOUT_THROTTLE_MS) {
       lastAngleUpdateAtRef.current = frame.timestampMs;
       setPrimaryAngle(angle);
+      setAngleLabel(label);
     }
 
-    const visible = isPrimaryVisible(exerciseConfig, frame);
-    const inPosition = isInWorkingPosition(exerciseConfig, frame);
-    const { repCompleted, phase: repPhase } = fsm.update(angle, visible && inPosition, frame.timestampMs);
-    if (repCompleted) {
-      incrementRep();
-      speak(String(useSessionStore.getState().repCount));
+    for (const side of reps) {
+      incrementRep(side);
+      const state = useSessionStore.getState();
+      // Sided exercises say which side, e.g. "Left 4"; others just the total.
+      speak(side ? `${side === "left" ? "Left" : "Right"} ${state.sideReps[side]}` : String(state.repCount));
     }
 
     // Posture cues only while the user is actually moving through reps — not
     // while resting, standing still, or walking to the laptop.
-    const moving = activityGateRef.current.update(angle, frame.timestampMs, repPhase === "down");
+    const moving = activityGateRef.current.update(angle, frame.timestampMs, inRep);
     if (!moving) {
       setBannerRule(null);
       feedbackEngineRef.current?.reset();
@@ -138,6 +139,7 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
       totalReps: state.repCount,
       durationSec,
       formViolations: Object.values(state.violationCounts),
+      ...(sided ? { sideReps: { ...state.sideReps } } : {}),
     });
   }
 
@@ -146,7 +148,8 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
     setSessionStats(null);
     setBannerRule(null);
     setPrimaryAngle(null);
-    fsmRef.current?.reset();
+    setAngleLabel(null);
+    repTrackerRef.current?.reset();
     feedbackEngineRef.current?.reset();
     activityGateRef.current.reset();
     startNewSet(); // phase -> "active", which turns the camera back on
@@ -229,11 +232,13 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
           />
         )}
 
-        {cameraReady && exerciseConfig && <RepCounter count={repCount} />}
+        {cameraReady && exerciseConfig && (
+          <RepCounter count={repCount} sides={sided ? sideReps : undefined} />
+        )}
 
         {cameraReady && exerciseConfig && primaryAngle !== null && (
           <AngleReadout
-            label={formatJointLabel(exerciseConfig.primaryJoint.label)}
+            label={formatJointLabel(angleLabel ?? exerciseConfig.primaryJoint.label)}
             angleDeg={primaryAngle}
           />
         )}

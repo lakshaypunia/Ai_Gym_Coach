@@ -942,3 +942,27 @@ removes gym exercises from "Next up" after a home exercise, and the same
 list feeds the Gemini prompt, the JSON-schema enum and `parseSuggestion()`,
 so the rule-based and AI paths can't disagree. The picker renders home and
 gym exercises as two sections with the existing card component.
+
+### 20i. v1.3 — left/right counting and automatic side
+
+`lib/exercises/repTracker.ts` now sits between `WorkoutSession` and the FSM.
+Three optional config fields decide how it counts:
+
+- `bilateral: { left, right }` (bicep curl) — two independent
+  `RepCounterFsm`s, one per arm. Each arm's visibility gate freezes only its
+  own FSM, so a hidden arm can't block the other. Both arms curling together
+  complete two reps in the same frame (one per side).
+- `repSide(frame)` (lunge) — one FSM on the smaller knee angle; while the FSM
+  is in `"down"`, the side returned at the deepest angle is remembered and
+  the completed rep is credited to it. The lunge's front leg comes from foot
+  position (the ankle further along the ankle→toe direction), because in a
+  deep lunge the back knee can bend as much as or more than the front one.
+- `autoSide` (squat, push-up) — joints are written for the left side;
+  `resolveSide()` sums landmark visibility for the left joints and their
+  mirrored right counterparts (`sideJoint()`, index map 11↔12 … 31↔32) and
+  uses the more visible side (ties → left). Joint labels are side-neutral so
+  form rules don't change; the HUD label gets the side prefix.
+
+The store keeps `sideReps` next to `repCount`; `SessionStats.sideReps` is
+optional and only set for sided exercises, so history and the chart are
+unaffected.

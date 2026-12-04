@@ -7,7 +7,7 @@ A personal trainer that runs in your web browser. Pick an exercise, allow the ca
 Minor Project, B.Tech IT (Semester VII), Guru Tegh Bahadur Institute of Technology (GGSIPU), New Delhi.
 Team: Lakshay Punia, Meshna Singh, Kamal Kishore Pandey, Arpit Vats. Guide: Dr. Amandeep Kaur, Head, Department of IT.
 
-> **What's new:** v1.2 adds five gym-equipment exercises (bench press, lat pulldown, deadlift, barbell row, tricep pushdown). In v1.1, the voice and camera stop when a set ends, a "Next up" suggestion appears after every set, three home exercises were added, and the AI moved to Google's new SDK. See [CHANGES.md](CHANGES.md) for every change, file by file.
+> **What's new:** v1.3 counts left and right reps separately for bicep curls and lunges, and squats and push-ups now track whichever side faces the camera. v1.2 added five gym-equipment exercises (bench press, lat pulldown, deadlift, barbell row, tricep pushdown). In v1.1, the voice and camera stop when a set ends, a "Next up" suggestion appears after every set, three home exercises were added, and the AI moved to Google's new SDK. See [CHANGES.md](CHANGES.md) for every change, file by file.
 
 ---
 
@@ -26,10 +26,10 @@ Team: Lakshay Punia, Meshna Singh, Kamal Kishore Pandey, Arpit Vats. Guide: Dr. 
 
 | Exercise | Camera position | Counts on | Form checks |
 |----------|-----------------|-----------|-------------|
-| Bicep Curl | Facing, left arm in frame | Elbow angle | Elbow swinging out |
-| Squat | Facing, full body | Knee angle | Knees caving in, chest dropping |
-| Push-up | Side-on, full body | Elbow angle | Hips sagging |
-| Lunge *(new)* | Side-on, full body | Front knee angle | Torso leaning, front knee past toes |
+| Bicep Curl | Facing, both arms in frame | Elbow angle, **each arm counted separately** (L/R) | Elbow swinging out (both arms) |
+| Squat | Facing, full body | Knee angle (side facing the camera) | Knees caving in, chest dropping |
+| Push-up | Side-on (either way), full body | Elbow angle (side facing the camera) | Hips sagging |
+| Lunge | Side-on, full body | Front knee angle, **reps credited to the front leg** (L/R) | Torso leaning, front knee past toes |
 | Shoulder Press *(new)* | Facing, head to hips | Elbow angle (hands above shoulders) | Leaning back, uneven arms |
 | Lateral Raise *(new)* | Facing, both arms | Arm raise angle | Raising too high, bent elbows |
 
@@ -75,7 +75,7 @@ The app works without this; it uses rule-based summaries instead. To turn on Gem
 |---------|--------------|
 | `npm run dev` | Development server |
 | `npm run build` / `npm start` | Production build and server |
-| `npm test` | Unit tests (Vitest, 107 tests) |
+| `npm test` | Unit tests (Vitest, 120 tests) |
 | `npm run lint` | ESLint |
 
 ## Project structure

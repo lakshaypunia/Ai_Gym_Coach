@@ -40,12 +40,24 @@ const BICEP_CURL: ExerciseConfig = {
     c: POSE_LANDMARKS.LEFT_WRIST,
     label: "left_elbow",
   },
+  // v1.3: each arm has its own counter, so alternating curls are counted per
+  // arm (and curling both arms together counts one rep for each arm).
+  bilateral: {
+    left: { a: POSE_LANDMARKS.LEFT_SHOULDER, b: POSE_LANDMARKS.LEFT_ELBOW, c: POSE_LANDMARKS.LEFT_WRIST, label: "left_elbow" },
+    right: { a: POSE_LANDMARKS.RIGHT_SHOULDER, b: POSE_LANDMARKS.RIGHT_ELBOW, c: POSE_LANDMARKS.RIGHT_WRIST, label: "right_elbow" },
+  },
   secondaryJoints: [
     {
       a: POSE_LANDMARKS.LEFT_HIP,
       b: POSE_LANDMARKS.LEFT_SHOULDER,
       c: POSE_LANDMARKS.LEFT_ELBOW,
       label: "left_upper_arm_drift",
+    },
+    {
+      a: POSE_LANDMARKS.RIGHT_HIP,
+      b: POSE_LANDMARKS.RIGHT_SHOULDER,
+      c: POSE_LANDMARKS.RIGHT_ELBOW,
+      label: "right_upper_arm_drift",
     },
   ],
   // Was 30. The research simulation showed that with the 1€ filter's ~100 ms
@@ -61,7 +73,9 @@ const BICEP_CURL: ExerciseConfig = {
       severity: "warning",
       // Angle at the shoulder between torso and upper arm — stays small
       // while the elbow is pinned to the torso, opens up if it swings out.
-      check: (_frame, angles) => (angles.left_upper_arm_drift ?? 0) > 45,
+      // Checked on both arms.
+      check: (_frame, angles) =>
+        Math.max(angles.left_upper_arm_drift ?? 0, angles.right_upper_arm_drift ?? 0) > 45,
     },
   ],
 };
@@ -73,16 +87,19 @@ const SQUAT: ExerciseConfig = {
     a: POSE_LANDMARKS.LEFT_HIP,
     b: POSE_LANDMARKS.LEFT_KNEE,
     c: POSE_LANDMARKS.LEFT_ANKLE,
-    label: "left_knee",
+    label: "knee",
   },
   secondaryJoints: [
     {
       a: POSE_LANDMARKS.LEFT_SHOULDER,
       b: POSE_LANDMARKS.LEFT_HIP,
       c: POSE_LANDMARKS.LEFT_KNEE,
-      label: "left_torso_lean",
+      label: "torso_lean",
     },
   ],
+  // v1.3: both legs move together, so there's nothing to split — instead
+  // measure on whichever side faces the camera.
+  autoSide: true,
   downThresholdDeg: 100,
   upThresholdDeg: 165,
   formRules: [
@@ -93,7 +110,7 @@ const SQUAT: ExerciseConfig = {
       check: (frame, angles) => {
         // Only check once actually descending — narrow knees while standing
         // tall isn't a form fault.
-        const kneeAngle = angles.left_knee;
+        const kneeAngle = angles.knee;
         if (kneeAngle === undefined || kneeAngle > 150) return false;
 
         const leftKnee = frame.landmarks[POSE_LANDMARKS.LEFT_KNEE];
@@ -115,7 +132,7 @@ const SQUAT: ExerciseConfig = {
       message: "Keep your chest up",
       severity: "warning",
       check: (_frame, angles) => {
-        const lean = angles.left_torso_lean;
+        const lean = angles.torso_lean;
         return lean !== undefined && lean < 60;
       },
     },
@@ -129,16 +146,18 @@ const PUSHUP: ExerciseConfig = {
     a: POSE_LANDMARKS.LEFT_SHOULDER,
     b: POSE_LANDMARKS.LEFT_ELBOW,
     c: POSE_LANDMARKS.LEFT_WRIST,
-    label: "left_elbow",
+    label: "elbow",
   },
   secondaryJoints: [
     {
       a: POSE_LANDMARKS.LEFT_SHOULDER,
       b: POSE_LANDMARKS.LEFT_HIP,
       c: POSE_LANDMARKS.LEFT_ANKLE,
-      label: "left_body_line",
+      label: "body_line",
     },
   ],
+  // v1.3: side-on exercise — use whichever side faces the camera.
+  autoSide: true,
   downThresholdDeg: 90,
   upThresholdDeg: 160,
   formRules: [
@@ -149,7 +168,7 @@ const PUSHUP: ExerciseConfig = {
       // Shoulder-hip-ankle should stay close to a straight 180 deg line;
       // a hip sag (or pike) bends it noticeably either way.
       check: (_frame, angles) => {
-        const bodyLine = angles.left_body_line;
+        const bodyLine = angles.body_line;
         return bodyLine !== undefined && bodyLine < 160;
       },
     },
@@ -170,8 +189,26 @@ function kneeAngle(frame: PoseFrame, side: "left" | "right"): number | null {
   return angleForJoint(frame.landmarks, { a: hip, b: knee, c: ankle, label: `${side}_knee` });
 }
 
-/** The front leg in a lunge is the one with the more bent knee. */
+/**
+ * The front leg in a lunge (side view): the leg whose ankle is further in the
+ * direction the feet point (ankle -> toe). In a deep lunge both knees bend to
+ * about 90°, so foot position is more reliable than knee angle. Falls back to
+ * the more bent knee if the feet aren't visible.
+ */
 function frontSide(frame: PoseFrame): "left" | "right" | null {
+  const lm = frame.landmarks;
+  const la = lm[L.LEFT_ANKLE];
+  const ra = lm[L.RIGHT_ANKLE];
+  const lt = lm[L.LEFT_FOOT_INDEX];
+  const rt = lm[L.RIGHT_FOOT_INDEX];
+  if (visible(la) && visible(ra) && (visible(lt) || visible(rt))) {
+    const facing = Math.sign(
+      (visible(lt) ? lt.x - la.x : 0) + (visible(rt) ? rt.x - ra.x : 0),
+    );
+    if (facing !== 0 && la.x !== ra.x) {
+      return (la.x - ra.x) * facing > 0 ? "left" : "right";
+    }
+  }
   const left = kneeAngle(frame, "left");
   const right = kneeAngle(frame, "right");
   if (left === null || right === null) return null;
@@ -191,6 +228,8 @@ const LUNGE: ExerciseConfig = {
   },
   isVisible: (frame) =>
     allVisible(frame, [L.LEFT_HIP, L.RIGHT_HIP, L.LEFT_KNEE, L.RIGHT_KNEE, L.LEFT_ANKLE, L.RIGHT_ANKLE]),
+  // v1.3: each rep is credited to the front leg (read at the bottom).
+  repSide: (frame) => frontSide(frame),
   downThresholdDeg: 105,
   upThresholdDeg: 160,
   formRules: [
@@ -216,11 +255,11 @@ const LUNGE: ExerciseConfig = {
       id: "front_knee_past_toes",
       message: "Keep your front knee behind your toes",
       severity: "warning",
-      check: (frame, angles) => {
+      check: (frame) => {
         // Only judge near the bottom of the lunge.
         const front = frontSide(frame);
-        const frontKneeAngle = angles.front_knee;
-        if (!front || frontKneeAngle === undefined || frontKneeAngle >= 130) return false;
+        const frontKneeAngle = front ? kneeAngle(frame, front) : null;
+        if (!front || frontKneeAngle === null || frontKneeAngle >= 130) return false;
 
         const lm = frame.landmarks;
         const knee = lm[front === "left" ? L.LEFT_KNEE : L.RIGHT_KNEE];

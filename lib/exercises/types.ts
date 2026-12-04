@@ -3,6 +3,8 @@ import type { PoseFrame } from "@/types/pose";
 
 export type { JointTriple };
 
+export type Side = "left" | "right";
+
 export interface FormRule {
   id: string;
   /** Returns true when the rule is violated for this frame. */
@@ -34,4 +36,14 @@ export interface ExerciseConfig {
   /** Optional: overrides the default visibility check (isJointVisible on
    *  `primaryJoint`). */
   isVisible?: (frame: PoseFrame) => boolean;
+  /** Optional (v1.3): count each side separately with its own FSM — e.g.
+   *  alternating bicep curls. Total reps = left + right. */
+  bilateral?: { left: JointTriple; right: JointTriple };
+  /** Optional (v1.3): which side a rep belongs to, read at the deepest point
+   *  of the rep — e.g. lunge: the front leg. */
+  repSide?: (frame: PoseFrame) => Side | null;
+  /** Optional (v1.3): joints are defined on the LEFT side; when the right
+   *  side is more visible (user turned the other way), the mirrored
+   *  right-side joints are used instead. Joint labels must be side-neutral. */
+  autoSide?: boolean;
 }

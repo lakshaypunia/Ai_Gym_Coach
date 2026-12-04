@@ -14,4 +14,6 @@ export interface SessionStats {
   totalReps: number;
   durationSec: number;
   formViolations: FormViolationStat[];
+  /** v1.3: per-side reps for exercises that split sides (bicep curl, lunge). */
+  sideReps?: { left: number; right: number };
 }

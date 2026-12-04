@@ -32,3 +32,24 @@ describe("sessionStore set lifecycle", () => {
     expect(useSessionStore.getState().phase).toBe("active");
   });
 });
+
+describe("sessionStore side reps", () => {
+  beforeEach(() => useSessionStore.getState().reset());
+
+  it("counts reps per side and in total", () => {
+    const { incrementRep } = useSessionStore.getState();
+    incrementRep("left");
+    incrementRep("right");
+    incrementRep("left");
+    incrementRep();
+    const state = useSessionStore.getState();
+    expect(state.repCount).toBe(4);
+    expect(state.sideReps).toEqual({ left: 2, right: 1 });
+  });
+
+  it("startNewSet() clears side reps", () => {
+    useSessionStore.getState().incrementRep("right");
+    useSessionStore.getState().startNewSet();
+    expect(useSessionStore.getState().sideReps).toEqual({ left: 0, right: 0 });
+  });
+});

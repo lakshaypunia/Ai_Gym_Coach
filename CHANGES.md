@@ -1,3 +1,38 @@
+# AI Gym Coach v1.3: Left and Right Rep Counting
+
+Built on v1.2 (commit `aaa161d`). **Checks:** 120 of 120 tests pass (13 new), and type check, lint and build pass.
+
+| Exercise | What changed | Why |
+|----------|--------------|-----|
+| **Bicep Curl** | Each arm has its **own counter**. The HUD shows the total plus "L 5 · R 4", the voice says "Left 5" / "Right 4", and the elbow check now watches both arms. | Alternating curls are counted per arm. Curling both arms together counts one rep for each arm. A hidden arm just pauses its own counter. |
+| **Lunge** | Each rep is **credited to the front leg**: "L 6 · R 6" on the HUD and in the summary. | The front leg is worked out from foot position (the ankle further in the direction the toes point). In a deep lunge the back knee can bend as much as the front one, so knee angle alone can pick the wrong leg. |
+| **Squat** | Tracks **whichever side faces the camera** (the HUD shows "Left Knee" or "Right Knee"). | Both legs move together, so a left/right split would only double-count. Before, only the left side was tracked. |
+| **Push-up** | Same automatic side choice ("Left Elbow" or "Right Elbow"). | It's a side-on exercise, so you can now face either way. |
+
+**Files changed:**
+
+| File | Change |
+|------|--------|
+| `lib/exercises/types.ts` | New `Side` type and three optional config fields: `bilateral` (one counter per side), `repSide(frame)` (which side a rep belongs to) and `autoSide` (use the more visible side). |
+| `lib/exercises/primary.ts` | New `sideJoint()` (swaps a left joint for its right-side mirror) and `resolveSide()` (more visible side; a tie means left). The angle and visibility helpers now use the resolved side. |
+| `lib/exercises/repTracker.ts` | **New.** Wraps the counter(s): two independent counters for `bilateral`, credits the side at the deepest point of the rep for `repSide`, and a single counter otherwise. Returns the HUD angle and label, the reps completed this frame (with side), and whether the user is mid-rep. |
+| `lib/exercises/feedback.ts` | Form rules measure on the resolved side. |
+| `lib/exercises/configs.ts` | Curl: `bilateral` plus an elbow check on both arms. Squat and push-up: `autoSide` with side-neutral labels (`knee`, `torso_lean`, `elbow`, `body_line`). Lunge: `repSide`, and front-leg detection by foot position, also used by the knee-past-toes check. |
+| `lib/store/sessionStore.ts` | New `sideReps`. `incrementRep(side?)` counts the total and the side, and `startNewSet()` clears both. |
+| `lib/ai/types.ts` | `SessionStats` gets an optional `sideReps`, saved in history and sent to the AI coach. |
+| `components/camera/WorkoutSession.tsx` | Uses `RepTracker`, speaks "Left 5" / "Right 4" for sided exercises, and shows the side in the angle readout. |
+| `components/hud/RepCounter.tsx` | An optional small "L x · R y" line under the total. |
+| `components/summary/SessionSummaryModal.tsx` | The Reps box shows "L x R y" for sided exercises. |
+| Tests | New `lib/exercises/repTracker.test.ts` (11): alternating and simultaneous curls, a hidden arm, the right-arm elbow check, lunge legs credited correctly even when the back knee bends more, and squats counted from the right side. 2 new store tests for side counts. |
+
+**Extra manual checks:**
+- Alternate curls (left, right, left…): L and R go up separately, and the voice says the side.
+- Curl both arms together: each counter goes up by one per rep.
+- Lunge with alternating legs, side-on: L and R match the leg you stepped forward with.
+- Turn the other way for squats and push-ups: counting still works, and the readout shows "Right …".
+
+---
+
 # AI Gym Coach v1.2: Gym Equipment Exercises
 
 Adds five exercises that need gym equipment, built on v1.1 (commit `cfe7a97`). **Checks:** 107 of 107 tests pass (22 new), and type check, lint and build pass.

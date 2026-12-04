@@ -79,7 +79,9 @@ export function SessionSummaryModal({
         <div className="mb-4 grid grid-cols-3 gap-2">
           <div className="rounded-lg bg-background px-3 py-2 text-center ring-1 ring-border">
             <div className="text-lg font-bold tabular-nums">{stats.totalReps}</div>
-            <div className="text-[10px] uppercase tracking-wide text-muted">Reps</div>
+            <div className="text-[10px] uppercase tracking-wide text-muted">
+              {stats.sideReps ? `Reps · L ${stats.sideReps.left} R ${stats.sideReps.right}` : "Reps"}
+            </div>
           </div>
           <div className="rounded-lg bg-background px-3 py-2 text-center ring-1 ring-border">
             <div className="text-lg font-bold tabular-nums">{Math.round(stats.durationSec)}s</div>

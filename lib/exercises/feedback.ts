@@ -1,5 +1,5 @@
 import { angleForJoint } from "@/lib/geometry/angles";
-import { computePrimaryAngle, isInWorkingPosition } from "./primary";
+import { computePrimaryAngle, isInWorkingPosition, resolveSide, sideJoint } from "./primary";
 import type { ExerciseConfig, FormRule } from "./types";
 import type { PoseFrame } from "@/types/pose";
 
@@ -32,10 +32,13 @@ export class FeedbackEngine {
       return { active: [], newlyViolated: [] };
     }
 
+    // autoSide exercises measure on whichever side faces the camera; labels
+    // stay side-neutral so rules don't need to know which side was used.
+    const side = resolveSide(this.config, frame);
     const angles: Record<string, number> = {};
     const joints = [this.config.primaryJoint, ...(this.config.secondaryJoints ?? [])];
     for (const joint of joints) {
-      const angle = angleForJoint(frame.landmarks, joint);
+      const angle = angleForJoint(frame.landmarks, sideJoint(joint, side));
       if (angle !== null) angles[joint.label] = angle;
     }
     if (this.config.primaryAngle) {
