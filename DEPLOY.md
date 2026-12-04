@@ -1,5 +1,10 @@
 # Deploying to Render
 
+> **v1.1:** `render.yaml` now also sets `GEMINI_MODEL=gemini-3.8-flash`. If
+> your Render service was created before v1.1, add that variable in the
+> service's **Environment** tab (or change it there whenever Google retires
+> a model). See `CHANGES.md`.
+
 This deploys everything through Phase 5: camera capture, live pose tracking,
 rep counting, form feedback, voice cues, and the Gemini-powered post-workout
 summary / suggested-workout card. `secrets.json` is never committed to git

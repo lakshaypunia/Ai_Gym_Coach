@@ -3,14 +3,25 @@
 import { useEffect, useState } from "react";
 import { speak } from "@/lib/audio/speak";
 import { saveSession } from "@/lib/storage/history";
+import { NextExerciseCard } from "@/components/summary/NextExerciseCard";
 import type { SessionStats } from "@/lib/ai/types";
 
 interface SessionSummaryModalProps {
   stats: SessionStats;
-  onClose: () => void;
+  /** Same exercise again: clears the counter and turns the camera back on. */
+  onStartNextSet: () => void;
+  /** Opens the suggested exercise from the "Next up" card. */
+  onStartExercise: (exerciseId: string) => void;
+  /** Leaves the workout (goes to the history page). */
+  onFinish: () => void;
 }
 
-export function SessionSummaryModal({ stats, onClose }: SessionSummaryModalProps) {
+export function SessionSummaryModal({
+  stats,
+  onStartNextSet,
+  onStartExercise,
+  onFinish,
+}: SessionSummaryModalProps) {
   const [summary, setSummary] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -91,11 +102,13 @@ export function SessionSummaryModal({ stats, onClose }: SessionSummaryModalProps
           )}
         </div>
 
-        <div className="mt-6 flex justify-end gap-3">
+        <NextExerciseCard stats={stats} onStart={onStartExercise} />
+
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
           {summary && !loading && (
             <button
               type="button"
-              onClick={() => speak(summary, { minGapMs: 0 })}
+              onClick={() => speak(summary, { priority: "announcement" })}
               className="rounded-full border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-foreground/5"
             >
               ▶ Play
@@ -103,10 +116,17 @@ export function SessionSummaryModal({ stats, onClose }: SessionSummaryModalProps
           )}
           <button
             type="button"
-            onClick={onClose}
-            className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-accent-foreground shadow-sm shadow-accent/20 transition-transform hover:scale-[1.03] active:scale-[0.98]"
+            onClick={onStartNextSet}
+            className="rounded-full border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-foreground/5"
           >
-            Done
+            Start next set
+          </button>
+          <button
+            type="button"
+            onClick={onFinish}
+            className="rounded-full border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-foreground/5"
+          >
+            Finish
           </button>
         </div>
       </div>

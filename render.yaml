@@ -10,5 +10,7 @@ services:
         value: 20.19.43
       - key: GEMINI_LOCATION
         value: us-central1
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
       - key: GOOGLE_APPLICATION_CREDENTIALS
         value: /etc/secrets/secrets.json

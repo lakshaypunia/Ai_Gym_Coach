@@ -1,36 +1,102 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI Gym Coach
 
-## Getting Started
+A personal trainer that runs in your web browser. Pick an exercise, allow the camera, and start training: the app draws a skeleton on your body, counts your reps, and tells you out loud when your form slips, such as "Push your knees out". After each set, an AI coach writes a short summary and suggests what to do next.
 
-First, run the development server:
+**Your video never leaves your device.** All pose tracking, rep counting and form checks run inside the browser. Only a small summary (exercise, reps, time, fault counts) is sent to the server for the AI coach.
+
+Minor Project, B.Tech IT (Semester VII), Guru Tegh Bahadur Institute of Technology (GGSIPU), New Delhi.
+Team: Lakshay Punia, Meshna Singh, Kamal Kishore Pandey, Arpit Vats. Guide: Dr. Amandeep Kaur, Head, Department of IT.
+
+> **What's new in v1.1:** the voice and camera now stop when a set ends, a "Next up" exercise suggestion appears after every set, there are three new exercises, and the AI uses Google's new SDK. See [CHANGES.md](CHANGES.md) for every change, file by file.
+
+---
+
+## Features
+
+- **Live pose tracking:** Google's BlazePose Lite model (MediaPipe) finds 33 body points every frame, in the browser, using WebAssembly and the GPU, with automatic CPU fallback.
+- **Rep counting:** a state machine with two thresholds counts only full reps. A 150 ms debounce and a visibility check stop false counts.
+- **Form correction by voice:** per-exercise posture rules. A cue is spoken once when a fault starts, and only while you're actually moving.
+- **Clean set flow:** **End session** stops tracking, voice cues and the camera. **Start next set** turns them back on.
+- **AI coach:** Gemini (via Google Vertex AI) writes a 2–3 sentence summary after each set and a suggested workout on the home page, with rule-based fallbacks if the AI is unavailable.
+- **Next up:** after each set, suggests the next exercise and a rep target. It rotates body areas, favours what you haven't done recently, and builds on your last attempt.
+- **History:** every session is saved in your browser and charted.
+- **Light and dark themes.**
+
+## Exercises
+
+| Exercise | Camera position | Counts on | Form checks |
+|----------|-----------------|-----------|-------------|
+| Bicep Curl | Facing, left arm in frame | Elbow angle | Elbow swinging out |
+| Squat | Facing, full body | Knee angle | Knees caving in, chest dropping |
+| Push-up | Side-on, full body | Elbow angle | Hips sagging |
+| Lunge *(new)* | Side-on, full body | Front knee angle | Torso leaning, front knee past toes |
+| Shoulder Press *(new)* | Facing, head to hips | Elbow angle (hands above shoulders) | Leaning back, uneven arms |
+| Lateral Raise *(new)* | Facing, both arms | Arm raise angle | Raising too high, bent elbows |
+
+## Tech stack
+
+Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · MediaPipe Tasks Vision (BlazePose Lite) · Zustand · Recharts · Google Gen AI SDK (`@google/genai`, Vertex AI) · Vitest · Deployed on Render.
+
+## Getting started
+
+Requirements: Node.js 20+ and a webcam. Use Chrome or Edge for the best speech support.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.local.example .env.local   # optional settings: region and model
+npm run dev                        # open http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### AI coach setup (optional)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The app works without this; it uses rule-based summaries instead. To turn on Gemini:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Create a Google Cloud service account with access to Vertex AI, and download its JSON key.
+2. Save it as `secrets.json` in the project root (see `secrets.example.json`). **Never commit it**; it is already in `.gitignore`.
+3. Optional, in `.env.local`:
+   - `GEMINI_LOCATION` (default `us-central1`)
+   - `GEMINI_MODEL` (default `gemini-3.8-flash`)
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Command | What it does |
+|---------|--------------|
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build and server |
+| `npm test` | Unit tests (Vitest, 85 tests) |
+| `npm run lint` | ESLint |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Project structure
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+app/
+  page.tsx                    Home page
+  workout/                    Exercise picker and live workout page
+  history/                    Session history and chart
+  api/feedback/               AI session summary
+  api/plan/                   AI suggested workout (home page)
+  api/next-exercise/          AI "Next up" suggestion (v1.1)
+components/
+  camera/                     CameraFeed, PoseCanvas, WorkoutSession
+  hud/                        Rep counter, angle readout, form banner
+  summary/                    Summary popup, Next up card, suggested workout card
+lib/
+  pose/                       Model loading, 1€ smoothing filter
+  geometry/                   Joint angle maths
+  exercises/                  Exercise list, configs, rep FSM, form rules, activity gate
+  recommend/                  Next-exercise recommender and AI reply checker (v1.1)
+  ai/                         Gemini client, prompts, fallbacks
+  audio/                      Speech with cue/announcement priorities
+  store/                      Zustand session store
+  storage/                    Local history (localStorage)
+```
 
-## Deploy on Vercel
+## Documentation
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- [CHANGES.md](CHANGES.md): what changed in v1.1, file by file, plus a manual test checklist.
+- [TECHNICAL_DETAILS.md](TECHNICAL_DETAILS.md): how every part works, in depth.
+- [DEPLOY.md](DEPLOY.md): deploying to Render.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Privacy
+
+Camera frames and body landmarks are processed only in the browser and are never uploaded or stored. The server receives only aggregate session statistics, and the Google Cloud key is used only on the server.

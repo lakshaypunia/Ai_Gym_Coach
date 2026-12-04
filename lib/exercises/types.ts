@@ -23,4 +23,15 @@ export interface ExerciseConfig {
   /** Angle above which the rep is considered "up" (extended). */
   upThresholdDeg: number;
   formRules: FormRule[];
+  /** Optional: overrides `primaryJoint` for the angle that drives the FSM
+   *  (e.g. lunge = the more bent of the two knees). Return null if the
+   *  needed landmarks are missing. */
+  primaryAngle?: (frame: PoseFrame) => number | null;
+  /** Optional: when this returns false the FSM is frozen (treated like an
+   *  occlusion) and form rules are skipped for the frame — e.g. shoulder
+   *  press only counts while the hands are at or above shoulder height. */
+  isInPosition?: (frame: PoseFrame) => boolean;
+  /** Optional: overrides the default visibility check (isJointVisible on
+   *  `primaryJoint`). */
+  isVisible?: (frame: PoseFrame) => boolean;
 }

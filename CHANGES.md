@@ -1,0 +1,149 @@
+# AI Gym Coach v1.1: What Changed
+
+This upgrade is built on commit `968a44d` (15 Sep 2026). The look of the app is unchanged. The only new things on screen are:
+
+- three new exercise cards
+- a "Next up" card and new buttons in the end-of-set popup
+- a "Camera paused" screen between sets
+- one "Camera tip" line under the camera
+
+**Checks run on this version:** 85 of 85 tests pass (35 old, 50 new). `npx tsc --noEmit`, `npm run lint` and `npm run build` also pass.
+
+---
+
+## Summary
+
+| # | Change | Type |
+|---|--------|------|
+| 1 | Voice cues, rep counting and the camera now stop when a set ends | Bug fix |
+| 2 | Gemini calls moved to Google's new SDK and a current model | Bug fix |
+| 3 | Bicep-curl threshold 30° → 40°; plan fallback used the oldest session; exercise names were hard-coded in the AI prompt | Bug fixes |
+| 4 | "Next up": suggests the next exercise after every set | New feature |
+| 5 | Three new exercises: Lunge, Shoulder Press, Lateral Raise | New feature |
+
+---
+
+## 1. Set-end bug: voice, reps and camera kept running
+
+**What users saw:** after pressing **End session**, the camera stayed on and the voice kept giving posture cues (for example "Keep your elbow tucked in") behind the summary popup. Reps could also keep counting behind it.
+
+**Why it happened:**
+1. Pose tracking never stopped. `<PoseCanvas active={cameraReady}>` stayed on while the popup was open, so every frame still ran the rep counter and form rules.
+2. Every `speak()` call cancelled whatever was speaking, so a posture cue cut off "Set complete" and the popup's ▶ Play summary.
+3. Form rules were checked on every frame, even while resting or walking to the laptop.
+4. The camera could only be stopped by leaving the page.
+5. "Done" restarted the session clock straight away.
+6. Speech wasn't cancelled when leaving the page.
+
+**What changed:**
+
+| File | Change |
+|------|--------|
+| `lib/store/sessionStore.ts` | New `phase: "active" \| "summary"` with `setPhase()` and `startNewSet()`. `startNewSet()` clears reps and faults, restarts the clock and sets the phase back to `"active"`. |
+| `lib/audio/speak.ts` | Rewritten with two priorities. A **cue** (posture or rep number) is rate-limited and is dropped while cues are off or while an announcement is playing. An **announcement** ("Set complete…", ▶ Play) always plays. New `stopSpeaking()` and `setCuesEnabled()`. |
+| `lib/exercises/activityGate.ts` | **New.** Posture cues are only given while the joint angle has moved at least 12° in the last 3 seconds, or the user is mid-rep. Rep counting doesn't depend on it. |
+| `components/camera/CameraFeed.tsx` | New `enabled` prop. When it is `false`, the camera stream is stopped (camera light off) and "Camera paused" is shown. When it is `true` again, the camera restarts. |
+| `components/camera/WorkoutSession.tsx` | **End session** now: (1) sets the phase to `"summary"`, (2) calls `stopSpeaking()`, (3) announces "Set complete". Tracking and the camera are switched off while the popup is open, and every frame is ignored unless the phase is `"active"`. Speech is stopped when leaving the page. |
+| `components/summary/SessionSummaryModal.tsx` | "Done" is replaced by **Start next set** (same exercise; turns the camera back on) and **Finish** (goes to History). ▶ Play is now an announcement, so cues can't cut it off. |
+
+---
+
+## 2. Gemini SDK and model (AI summaries were falling back every time)
+
+Google removed the Generative AI module of `@google-cloud/vertexai` on **24 Jun 2026**, and retired `gemini-2.5-flash` on Vertex AI on **20 Oct 2026**. Because the routes catch errors, the app showed the fixed fallback text for every summary and plan.
+
+| File | Change |
+|------|--------|
+| `package.json` / `package-lock.json` | Removed `@google-cloud/vertexai` and the unused `@google/generative-ai`. Added `@google/genai` (Google's replacement SDK). |
+| `lib/ai/geminiClient.ts` | Rewritten with `GoogleGenAI({ vertexai: true, … })`. It still reads the same `secrets.json` service-account key. The new helper `generateText(prompt, config?)` replaces `getGeminiModel()` and `extractResponseText()`. The model comes from `GEMINI_MODEL` and defaults to `gemini-3.8-flash`. |
+| `app/api/feedback/route.ts`, `app/api/plan/route.ts` | Use `generateText()`. The response JSON is the same as before, including `fallback: true` on failure. |
+| `.env.local.example`, `render.yaml` | Added `GEMINI_MODEL=gemini-3.8-flash`. |
+
+**Action for you:** if Google retires that model later, change `GEMINI_MODEL` in `.env.local` and in Render's Environment tab. No code change is needed.
+
+---
+
+## 3. Small fixes
+
+| File | Change |
+|------|--------|
+| `lib/exercises/configs.ts` | **Bicep-curl `downThresholdDeg` 30 → 40.** The research simulation showed that with the 1€ filter's ~100 ms lag, 30° misses about 3 of every 20 curls. 40° counted exactly in 98% of trials at 1% landmark noise. |
+| `lib/ai/fallbacks.ts` | **New.** `fallbackSummary` and `fallbackPlan` moved here from the routes so they can be tested. **Bug fix:** `fallbackPlan` used `history[history.length - 1]`, the *oldest* session, because history is stored newest first. It now uses `history[0]`. |
+| `lib/ai/buildPlanPrompt.ts` | The exercise list in the prompt is built from `EXERCISES` instead of the hard-coded "bicep curl, squat, or push-up", so new exercises appear automatically. |
+
+---
+
+## 4. New feature: "Next up" after every set
+
+When the summary popup opens, a **Next up** card suggests the next exercise and a rep target, with a **Start <exercise> →** button.
+
+| File | Change |
+|------|--------|
+| `lib/exercises/list.ts` | Each exercise now has `muscleGroup`, `region` (upper/lower), `defaultTargetReps` and `cameraTip`. |
+| `lib/recommend/nextExercise.ts` | **New.** Rule-based recommender. It never repeats the exercise just done, prefers a different body region and then a different muscle group, and picks the one done least recently. Target reps = last attempt × 1.1, rounded and kept between 5 and 25; if never done, the exercise's default. It returns a one-sentence reason. |
+| `lib/recommend/parseSuggestion.ts` | **New.** Checks Gemini's reply: the id must be a real exercise (not the one just done), reps a whole number from 3 to 30, and the reason no more than 200 characters. |
+| `lib/ai/buildNextExercisePrompt.ts` | **New.** Prompt that lists only the allowed exercise ids. |
+| `app/api/next-exercise/route.ts` | **New.** `POST { justCompleted, history }` → `{ suggestion, fallback? }`. Asks Gemini for JSON using a response schema. Any error or invalid reply returns the rule-based suggestion. Only session statistics are sent, never video or body points. |
+| `components/summary/NextExerciseCard.tsx` | **New.** Shows the rule-based suggestion instantly, then swaps in the AI one if a valid answer arrives within 5 seconds. |
+| `app/workout/[exerciseId]/page.tsx` | `WorkoutSession` is keyed by exercise id, so moving to the suggested exercise starts a fresh session. |
+
+---
+
+## 5. New feature: Lunge, Shoulder Press, Lateral Raise
+
+**Engine changes** (the three existing exercises behave exactly as before):
+
+| File | Change |
+|------|--------|
+| `lib/exercises/types.ts` | Three optional settings on `ExerciseConfig`: `primaryAngle(frame)` (custom angle for counting), `isInPosition(frame)` (when it is false, counting freezes and form rules are skipped) and `isVisible(frame)` (custom visibility check). |
+| `lib/exercises/primary.ts` | **New.** Helpers that apply those settings: `computePrimaryAngle`, `isPrimaryVisible`, `isInWorkingPosition`. |
+| `lib/exercises/feedback.ts` | Skips rules when out of position, and uses the custom angle when an exercise defines one. |
+| `lib/exercises/configs.ts` | Added `LEFT_FOOT_INDEX` (31) and `RIGHT_FOOT_INDEX` (32), plus the three configs below. |
+| `components/camera/WorkoutSession.tsx` | Uses the helpers above, and shows the exercise's camera tip under the camera. |
+
+**The exercises.** All thresholds are **starting values**; tune them with a real camera.
+
+| Exercise | Counting angle | Down / up | Posture checks (spoken message) |
+|----------|---------------|-----------|---------------------------------|
+| Lunge (side-on) | The more bent knee (front leg), hip–knee–ankle | 105° / 160° | Torso leaning more than 25° ("Keep your torso upright"). Front knee past the toes near the bottom ("Keep your front knee behind your toes"). |
+| Shoulder Press (facing camera) | Left shoulder–elbow–wrist | 95° / 155° | Only counts while the hands are at or above shoulder height, so letting the arms hang down never counts as a rep. Shoulder–hip–knee below 160° ("Don't lean back, squeeze your glutes"). Wrists at different heights ("Press both arms evenly"). |
+| Lateral Raise (facing camera) | Left hip–shoulder–elbow (arm raise) | 30° / 75° | Above 110° ("Stop at shoulder height"). Elbow below 140° once the arm is raised ("Keep your arms almost straight"). |
+
+---
+
+## New tests (50)
+
+| File | What it proves |
+|------|----------------|
+| `lib/audio/speak.test.ts` (6) | A cue never interrupts an announcement, `stopSpeaking()` blocks cues until they're re-enabled, announcements still play, and the gap rule works. |
+| `lib/exercises/activityGate.test.ts` (5) | Holding still gives false, repeated movement gives true, it turns false again after stopping, and mid-rep is always true. |
+| `lib/store/sessionStore.test.ts` (3) | `startNewSet()` resets reps, faults, phase and clock. |
+| `lib/recommend/nextExercise.test.ts` (10) | No repeat, region switch, least recent first, different muscle group, and the target-rep rounding and limits. |
+| `lib/recommend/parseSuggestion.test.ts` (5) | Unknown ids, out-of-range reps, bad reasons and bad JSON are all rejected. |
+| `lib/ai/fallbacks.test.ts` (5) | The plan fallback uses the newest session, and the prompt lists all 6 exercises. |
+| `lib/exercises/newExercises.test.ts` (16) | Each new exercise counts reps and its posture rules fire (and stay quiet on good form). The shoulder press doesn't count a rep with the arms down, and the curl threshold is 40°. |
+
+---
+
+## Manual test checklist (real browser, real camera)
+
+The automated tests can't use a camera. Run `npm run dev`, open Chrome and check:
+
+1. **Bicep curl:** do 10 reps, then **End session**. No posture cues after the popup opens, the count stays at 10, and the camera light goes off.
+2. Press **▶ Play**: the summary plays all the way through.
+3. **Start next set**: the camera comes back and the count starts from 0.
+4. Stand still or walk around for 10 s in the middle of a set: no posture cues.
+5. The **Next up** card shows a different exercise, and its button opens it.
+6. **Lunge** (side-on), **Shoulder Press** and **Lateral Raise** (facing the camera): do 10 reps each and compare the app's count with your own. During the press, let your arms hang: no extra reps.
+7. Curl at normal speed: no missed reps (checks the 40° threshold).
+8. Turn off the internet or remove `secrets.json`: the summary and Next up still show fallback text.
+
+If any threshold feels wrong, adjust it in `lib/exercises/configs.ts`.
+
+---
+
+## Before you push
+
+- Copy this folder's contents over your local repo (it has no `.git` folder, no `node_modules` and no `secrets.json`). Then run `npm install`, `npm test` and `npm run build`.
+- Keep `secrets.json` out of git (it's already in `.gitignore`).
+- On Render, add `GEMINI_MODEL=gemini-3.8-flash` to the environment, or redeploy from `render.yaml`.

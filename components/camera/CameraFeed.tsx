@@ -2,9 +2,13 @@
 
 import { forwardRef, useEffect, useRef, useState } from "react";
 
-type CameraFeedStatus = "requesting" | "ready" | "error";
+type CameraFeedStatus = "requesting" | "ready" | "error" | "paused";
 
 interface CameraFeedProps {
+  /** When false, the camera stream is stopped (camera light off) and a
+   *  "Camera paused" placeholder is shown; switching back to true restarts it.
+   *  Defaults to true. */
+  enabled?: boolean;
   onReady?: (video: HTMLVideoElement) => void;
   onError?: (message: string) => void;
   className?: string;
@@ -30,7 +34,7 @@ function getCameraErrorMessage(error: unknown): string {
 }
 
 export const CameraFeed = forwardRef<HTMLVideoElement, CameraFeedProps>(
-  function CameraFeed({ onReady, onError, className }, forwardedRef) {
+  function CameraFeed({ enabled = true, onReady, onError, className }, forwardedRef) {
     const internalRef = useRef<HTMLVideoElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const [status, setStatus] = useState<CameraFeedStatus>("requesting");
@@ -38,6 +42,11 @@ export const CameraFeed = forwardRef<HTMLVideoElement, CameraFeedProps>(
 
     useEffect(() => {
       let cancelled = false;
+
+      if (!enabled) {
+        setStatus("paused");
+        return;
+      }
 
       async function startCamera() {
         setStatus("requesting");
@@ -88,9 +97,10 @@ export const CameraFeed = forwardRef<HTMLVideoElement, CameraFeedProps>(
         cancelled = true;
         streamRef.current?.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
+        if (internalRef.current) internalRef.current.srcObject = null;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [enabled]);
 
     return (
       <div
@@ -111,6 +121,15 @@ export const CameraFeed = forwardRef<HTMLVideoElement, CameraFeedProps>(
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 text-sm text-zinc-300">
             <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-white" />
             Requesting camera access…
+          </div>
+        )}
+
+        {status === "paused" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/90 text-sm text-zinc-300">
+            <span aria-hidden className="text-2xl">
+              ⏸
+            </span>
+            Camera paused
           </div>
         )}
 

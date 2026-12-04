@@ -1,4 +1,5 @@
 import { angleForJoint } from "@/lib/geometry/angles";
+import { computePrimaryAngle, isInWorkingPosition } from "./primary";
 import type { ExerciseConfig, FormRule } from "./types";
 import type { PoseFrame } from "@/types/pose";
 
@@ -23,11 +24,23 @@ export class FeedbackEngine {
   constructor(private readonly config: ExerciseConfig) {}
 
   evaluate(frame: PoseFrame): FeedbackResult {
+    // Out of the working position (e.g. arms down between shoulder-press
+    // reps): no rules apply, and any held violation is cleared so it counts
+    // as new if it happens again once back in position.
+    if (!isInWorkingPosition(this.config, frame)) {
+      this.activeRuleIds.clear();
+      return { active: [], newlyViolated: [] };
+    }
+
     const angles: Record<string, number> = {};
     const joints = [this.config.primaryJoint, ...(this.config.secondaryJoints ?? [])];
     for (const joint of joints) {
       const angle = angleForJoint(frame.landmarks, joint);
       if (angle !== null) angles[joint.label] = angle;
+    }
+    if (this.config.primaryAngle) {
+      const primary = computePrimaryAngle(this.config, frame);
+      if (primary !== null) angles[this.config.primaryJoint.label] = primary;
     }
 
     const active: FormRule[] = [];

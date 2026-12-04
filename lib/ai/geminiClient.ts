@@ -1,7 +1,7 @@
 import "server-only";
 import fs from "node:fs";
 import path from "node:path";
-import { VertexAI, type GenerateContentResult, type GenerativeModel } from "@google-cloud/vertexai";
+import { GoogleGenAI, type GenerateContentConfig } from "@google/genai";
 
 interface ServiceAccountCredentials {
   project_id: string;
@@ -15,9 +15,12 @@ interface ServiceAccountCredentials {
 // isn't the repo root. Falls back to ./secrets.json for local dev.
 const CREDENTIALS_PATH =
   process.env.GOOGLE_APPLICATION_CREDENTIALS ?? path.join(process.cwd(), "secrets.json");
-const MODEL_NAME = "gemini-2.5-flash";
 
-let cachedModel: GenerativeModel | null = null;
+// gemini-2.5-flash was retired on Vertex AI on 20 Oct 2026. Override with
+// GEMINI_MODEL when Google releases or retires models.
+export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+
+let cachedClient: GoogleGenAI | null = null;
 
 function loadCredentials(): ServiceAccountCredentials {
   // The path is env-derived (deployment-specific, see the const above), so
@@ -29,19 +32,21 @@ function loadCredentials(): ServiceAccountCredentials {
 }
 
 /**
- * Lazily creates and caches a Vertex AI GenerativeModel client, authenticated
- * via the GCP service account key in secrets.json (project root, gitignored,
- * never committed). This is Vertex AI rather than the plain Gemini Developer
- * API `plan.md` §9 originally assumed, because a service-account key is
- * Vertex's auth mechanism, not a simple API-key string — see
- * TECHNICAL_DETAILS.md for the full explanation. Server-side only: this
- * module reads a local file via `node:fs`, so it can only ever be imported
- * from a Route Handler, never a `"use client"` component.
+ * Lazily creates and caches a Google Gen AI client in Vertex AI mode,
+ * authenticated with the GCP service account key in secrets.json (project
+ * root, gitignored, never committed).
+ *
+ * v1.1: moved from `@google-cloud/vertexai`, whose Generative AI module
+ * Google removed on 24 Jun 2026, to `@google/genai` — Google's replacement.
+ * Server-side only: this module reads a local file via `node:fs`, so it can
+ * only ever be imported from a Route Handler, never a `"use client"`
+ * component.
  */
-export function getGeminiModel(): GenerativeModel {
-  if (!cachedModel) {
+function getClient(): GoogleGenAI {
+  if (!cachedClient) {
     const credentials = loadCredentials();
-    const vertexAI = new VertexAI({
+    cachedClient = new GoogleGenAI({
+      vertexai: true,
       project: credentials.project_id,
       location: process.env.GEMINI_LOCATION ?? "us-central1",
       googleAuthOptions: {
@@ -51,21 +56,24 @@ export function getGeminiModel(): GenerativeModel {
         },
       },
     });
-    cachedModel = vertexAI.getGenerativeModel({ model: MODEL_NAME });
   }
-  return cachedModel;
+  return cachedClient;
+}
+
+export function getGeminiModelName(): string {
+  return process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
 }
 
 /**
- * Pulls the plain text out of a Vertex AI generateContent result. Unlike the
- * `@google/generative-ai` SDK `plan.md` originally assumed, this SDK has no
- * `.text()` convenience method — the text lives at
- * `response.candidates[0].content.parts[*].text`.
+ * Sends one prompt to Gemini and returns the reply text (trimmed, possibly
+ * empty). Pass `config` for structured output, e.g. a JSON response schema.
+ * Throws on network/auth/model errors — callers fall back to rule-based text.
  */
-export function extractResponseText(result: GenerateContentResult): string {
-  const parts = result.response.candidates?.[0]?.content?.parts ?? [];
-  return parts
-    .map((part) => part.text ?? "")
-    .join("")
-    .trim();
+export async function generateText(prompt: string, config?: GenerateContentConfig): Promise<string> {
+  const response = await getClient().models.generateContent({
+    model: getGeminiModelName(),
+    contents: prompt,
+    config,
+  });
+  return (response.text ?? "").trim();
 }

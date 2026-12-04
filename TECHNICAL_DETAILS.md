@@ -9,6 +9,11 @@ exercises), deployed to Render. Cross-references `plan.md` (the original
 design) and `steps.md` (build progress) — this file explains the *how* and
 *why* behind what's checked off there.
 
+> **v1.1 update (Dec 2026):** see §20 at the end and `CHANGES.md` for the
+> set-end fix, the `@google/genai` migration, the "Next up" recommender and
+> the three new exercises. Sections 3, 11, 15 and 16 describe the v1.0
+> behaviour; §20 explains what changed in each.
+
 ---
 
 ## 1. The pipeline, end to end
@@ -828,11 +833,97 @@ automatically instead of needing its own color logic.
 
 ---
 
-## 19. What's next (Phase 7+)
+## 19. What's next
 
-Per `steps.md`, what's left: cross-device/cross-lighting testing, and
-confirming the GPU→CPU delegate fallback (§4c) actually works on a device
-that lacks WebGL, not just in the `try`/`catch` logic. Also worth revisiting
-the `shadcn/ui` decision from §14 if the UI ever needs a primitive (modal,
-dropdown) more complex than what hand-written Tailwind comfortably covers —
-nothing has needed it yet.
+Still open from `steps.md`: cross-device/cross-lighting testing, and
+confirming the GPU→CPU delegate fallback (§4c) on a device without WebGL.
+After v1.1: a real user study (counting error, fault precision/recall,
+latency), automatic selection of the more visible body side (all configs
+still track the performer's left side), and a short per-user calibration
+that sets thresholds from the first reps.
+
+---
+
+## 20. v1.1 upgrade (Dec 2026)
+
+Full file-by-file list: `CHANGES.md`. The ideas behind each change:
+
+### 20a. Session phase — why everything now stops at "End session"
+
+v1.0 kept `PoseCanvas` active while the summary popup was open, so the
+detection loop, the FSM and the feedback engine kept running on every frame
+— posture cues played behind the popup and reps could keep counting. The
+store now has `phase: "active" | "summary"` (separate from camera `status`).
+`handleEndSession()` sets `phase = "summary"` *first*, then calls
+`stopSpeaking()`, then announces the set. While the phase is `"summary"`,
+`PoseCanvas` is unmounted, `CameraFeed` gets `enabled={false}` (tracks
+stopped, camera light off) and `handleLandmarks` returns immediately for any
+late frame. **Start next set** calls `startNewSet()` (reps/violations
+cleared, clock restarted, phase back to `"active"`), which re-enables the
+camera.
+
+### 20b. Speech priorities — `lib/audio/speak.ts`
+
+v1.0 called `speechSynthesis.cancel()` before every utterance, so the most
+recent call always won — a form cue could cut off "Set complete". Now a
+**cue** (form correction, rep number) is rate-limited, dropped while cues
+are disabled, and never interrupts an **announcement** ("Set complete",
+▶ Play). Announcements always play. `stopSpeaking()` cancels everything and
+disables cues; `setCuesEnabled(true)` turns them back on for the next set.
+
+### 20c. Activity gate — `lib/exercises/activityGate.ts`
+
+Form rules used to run on every frame, including rest. The gate keeps the
+primary angle over the last 3 s and reports "moving" only if it changed by
+≥ 12° or the FSM is mid-rep (`"down"`). When not moving, the banner is hidden,
+the feedback engine is reset and no cue can fire. Rep counting is unaffected.
+
+### 20d. Gemini SDK migration — `lib/ai/geminiClient.ts`
+
+Google removed the Generative AI module of `@google-cloud/vertexai` on
+24 Jun 2026 and retired `gemini-2.5-flash` on Vertex AI on 20 Oct 2026, so
+§15's client stopped working (the routes silently returned fallbacks). The
+client now uses `@google/genai` in Vertex mode
+(`new GoogleGenAI({ vertexai: true, project, location, googleAuthOptions })`)
+with the same service-account file, and exposes one helper,
+`generateText(prompt, config?)`. The model is `process.env.GEMINI_MODEL`,
+default `gemini-3.8-flash`.
+
+### 20e. "Next up" recommender — `lib/recommend/`
+
+`recommendNextExercise()` is pure and deterministic: exclude the exercise
+just done; sort by (same region?, same muscle group?, most recently done),
+preferring different region, different group, least recent; break ties by
+list order. Target reps = latest attempt × 1.1, clamped to 5–25, else the
+exercise's `defaultTargetReps`. `/api/next-exercise` computes this first,
+then asks Gemini to choose from the allowed ids with a JSON response schema;
+`parseSuggestion()` rejects anything invalid and the route falls back to the
+rule result. The card shows the rule result instantly and swaps in the AI
+one only if it arrives within 5 s.
+
+### 20f. Optional config hooks and the new exercises
+
+`ExerciseConfig` gained three optional functions, applied through
+`lib/exercises/primary.ts` so `WorkoutSession` and `FeedbackEngine` use the
+same logic:
+
+- `primaryAngle(frame)` — custom FSM angle. Lunge uses the smaller of the
+  two knee angles, so either leg can be in front.
+- `isInPosition(frame)` — when false, the FSM gets `visible = false` (frozen)
+  and form rules are skipped. Shoulder press needs this: with the arms
+  hanging down the elbow is also straight and would look like a lockout.
+- `isVisible(frame)` — custom visibility (lunge needs both legs visible).
+
+Lateral raise uses arm abduction (hip–shoulder–elbow): "down" (≤ 30°) is
+arms by the sides, so the rep is counted when the arms reach the top (≥ 75°).
+All new thresholds follow the threshold-margin rule from the research study
+(keep each threshold ~15° inside the range users reach) and are starting
+values to tune with a real camera.
+
+### 20g. Bicep-curl threshold 30° → 40°
+
+The synthetic-noise study (see the research paper) ran the production
+smoothing, angle and FSM code on simulated curls. The 1€ filter's ~100 ms
+lag flattens the deepest point of fast curls, so with a 30° threshold the
+angle often never reached "down" and ~3 of 20 reps were missed. At 40° the
+pipeline counted exactly in 98% of trials at 1% landmark noise.

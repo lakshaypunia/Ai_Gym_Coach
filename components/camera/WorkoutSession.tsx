@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CameraFeed } from "@/components/camera/CameraFeed";
 import { PoseCanvas } from "@/components/camera/PoseCanvas";
@@ -9,11 +10,12 @@ import { FormFeedbackBanner } from "@/components/hud/FormFeedbackBanner";
 import { AngleReadout } from "@/components/hud/AngleReadout";
 import { SessionSummaryModal } from "@/components/summary/SessionSummaryModal";
 import { useSessionStore } from "@/lib/store/sessionStore";
-import { angleForJoint, isJointVisible } from "@/lib/geometry/angles";
 import { getExerciseConfig } from "@/lib/exercises/configs";
 import { RepCounterFsm } from "@/lib/exercises/fsm";
 import { FeedbackEngine } from "@/lib/exercises/feedback";
-import { speak } from "@/lib/audio/speak";
+import { ActivityGate } from "@/lib/exercises/activityGate";
+import { computePrimaryAngle, isInWorkingPosition, isPrimaryVisible } from "@/lib/exercises/primary";
+import { setCuesEnabled, speak, stopSpeaking } from "@/lib/audio/speak";
 import type { ExerciseSummary } from "@/lib/exercises/list";
 import type { FormRule } from "@/lib/exercises/types";
 import type { SessionStats } from "@/lib/ai/types";
@@ -30,7 +32,11 @@ function pickBannerRule(active: FormRule[]): FormRule | null {
 }
 
 export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
+  const router = useRouter();
   const status = useSessionStore((state) => state.status);
+  const phase = useSessionStore((state) => state.phase);
+  const setPhase = useSessionStore((state) => state.setPhase);
+  const startNewSet = useSessionStore((state) => state.startNewSet);
   const cameraError = useSessionStore((state) => state.cameraError);
   const repCount = useSessionStore((state) => state.repCount);
   const setStatus = useSessionStore((state) => state.setStatus);
@@ -53,23 +59,34 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
   const exerciseConfig = getExerciseConfig(exercise.id);
   const fsmRef = useRef<RepCounterFsm | null>(null);
   const feedbackEngineRef = useRef<FeedbackEngine | null>(null);
+  const activityGateRef = useRef(new ActivityGate());
   const lastAngleUpdateAtRef = useRef(0);
 
   useEffect(() => {
+    setCuesEnabled(true);
+    activityGateRef.current.reset();
     setExerciseId(exercise.id);
     fsmRef.current = exerciseConfig
       ? new RepCounterFsm(exerciseConfig.downThresholdDeg, exerciseConfig.upThresholdDeg)
       : null;
     feedbackEngineRef.current = exerciseConfig ? new FeedbackEngine(exerciseConfig) : null;
-    return () => reset();
+    return () => {
+      // Leaving the page: nothing queued may keep talking.
+      stopSpeaking();
+      reset();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exercise.id]);
 
   function handleLandmarks(frame: PoseFrame | null) {
+    // A frame can still arrive after the set has ended — ignore it, so no rep
+    // is counted and no cue is spoken behind the summary popup.
+    if (useSessionStore.getState().phase !== "active") return;
+
     const fsm = fsmRef.current;
     if (!fsm || !exerciseConfig || !frame) return;
 
-    const angle = angleForJoint(frame.landmarks, exerciseConfig.primaryJoint);
+    const angle = computePrimaryAngle(exerciseConfig, frame);
     if (angle === null) return;
 
     if (frame.timestampMs - lastAngleUpdateAtRef.current >= ANGLE_READOUT_THROTTLE_MS) {
@@ -77,11 +94,21 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
       setPrimaryAngle(angle);
     }
 
-    const visible = isJointVisible(frame.landmarks, exerciseConfig.primaryJoint);
-    const { repCompleted } = fsm.update(angle, visible, frame.timestampMs);
+    const visible = isPrimaryVisible(exerciseConfig, frame);
+    const inPosition = isInWorkingPosition(exerciseConfig, frame);
+    const { repCompleted, phase: repPhase } = fsm.update(angle, visible && inPosition, frame.timestampMs);
     if (repCompleted) {
       incrementRep();
       speak(String(useSessionStore.getState().repCount));
+    }
+
+    // Posture cues only while the user is actually moving through reps — not
+    // while resting, standing still, or walking to the laptop.
+    const moving = activityGateRef.current.update(angle, frame.timestampMs, repPhase === "down");
+    if (!moving) {
+      setBannerRule(null);
+      feedbackEngineRef.current?.reset();
+      return;
     }
 
     const feedback = feedbackEngineRef.current?.evaluate(frame);
@@ -95,10 +122,16 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
   }
 
   function handleEndSession() {
+    // Order matters: switch phase first so no further frame is processed,
+    // then silence any queued cue before announcing the set.
+    setPhase("summary");
+    stopSpeaking();
+    setBannerRule(null);
+
     const state = useSessionStore.getState();
     const durationSec = state.sessionStartedAt ? (Date.now() - state.sessionStartedAt) / 1000 : 0;
 
-    speak(`Set complete, ${state.repCount} reps`, { minGapMs: 0 });
+    speak(`Set complete, ${state.repCount} reps`, { priority: "announcement" });
     setSessionStats({
       exerciseId: exercise.id,
       exerciseName: exercise.name,
@@ -108,7 +141,30 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
     });
   }
 
+  function handleStartNextSet() {
+    stopSpeaking();
+    setSessionStats(null);
+    setBannerRule(null);
+    setPrimaryAngle(null);
+    fsmRef.current?.reset();
+    feedbackEngineRef.current?.reset();
+    activityGateRef.current.reset();
+    startNewSet(); // phase -> "active", which turns the camera back on
+    setCuesEnabled(true);
+  }
+
+  function handleStartExercise(exerciseId: string) {
+    stopSpeaking();
+    router.push(`/workout/${exerciseId}`);
+  }
+
+  function handleFinish() {
+    stopSpeaking();
+    router.push("/history");
+  }
+
   const cameraReady = status === "camera-ready";
+  const setActive = phase === "active";
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-10">
@@ -128,7 +184,7 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
               {exercise.icon}
             </span>
             <h1 className="text-2xl font-semibold tracking-tight">{exercise.name}</h1>
-            {cameraReady && exerciseConfig && (
+            {cameraReady && setActive && exerciseConfig && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
                 Live
@@ -137,7 +193,7 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
           </div>
         </div>
 
-        {cameraReady && exerciseConfig && repCount > 0 && (
+        {cameraReady && setActive && exerciseConfig && repCount > 0 && (
           <button
             type="button"
             onClick={handleEndSession}
@@ -151,6 +207,7 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
       <div className="relative aspect-video w-full">
         <CameraFeed
           className="h-full w-full"
+          enabled={setActive}
           onReady={(video) => {
             setCameraError(null);
             setStatus("camera-ready");
@@ -160,10 +217,10 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
           onError={(message) => setCameraError(message)}
         />
 
-        {cameraReady && (
+        {cameraReady && setActive && (
           <PoseCanvas
             video={videoEl}
-            active={cameraReady}
+            active={cameraReady && setActive}
             onLandmarks={handleLandmarks}
             onStatusChange={(nextStatus, message) => {
               setPoseStatus(nextStatus);
@@ -185,7 +242,7 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
           <FormFeedbackBanner message={bannerRule.message} severity={bannerRule.severity} />
         )}
 
-        {cameraReady && poseStatus === "loading-model" && (
+        {cameraReady && setActive && poseStatus === "loading-model" && (
           <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-xs text-zinc-200 ring-1 ring-white/10 backdrop-blur-md">
             <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/25 border-t-white" />
             Loading pose model…
@@ -202,9 +259,12 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
       )}
 
       {exerciseConfig ? (
-        <p className="text-sm text-muted">
-          Rep counting, form feedback, and spoken cues are all live.
-        </p>
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-muted">
+            Rep counting, form feedback, and spoken cues are all live.
+          </p>
+          <p className="text-sm text-muted">Camera tip: {exercise.cameraTip}</p>
+        </div>
       ) : (
         <p className="text-sm text-muted">
           Rep counting for {exercise.name} isn&apos;t wired up yet — the skeleton overlay above
@@ -215,16 +275,9 @@ export function WorkoutSession({ exercise }: { exercise: ExerciseSummary }) {
       {sessionStats && (
         <SessionSummaryModal
           stats={sessionStats}
-          onClose={() => {
-            setSessionStats(null);
-            setBannerRule(null);
-            setPrimaryAngle(null);
-            fsmRef.current?.reset();
-            feedbackEngineRef.current?.reset();
-            reset();
-            setStatus("camera-ready");
-            markSessionStarted();
-          }}
+          onStartNextSet={handleStartNextSet}
+          onStartExercise={handleStartExercise}
+          onFinish={handleFinish}
         />
       )}
     </div>
