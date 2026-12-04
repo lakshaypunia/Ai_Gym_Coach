@@ -20,10 +20,22 @@ const GROUP_LABEL: Record<MuscleGroup, string> = {
   legs: "legs",
   chest: "chest",
   shoulders: "shoulders",
+  back: "back",
 };
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * Exercises that may come next: never the one just done, and after a home
+ * exercise never a gym-equipment one (the user may not be at a gym). After a
+ * gym exercise, anything goes. Shared by the recommender, the AI prompt and
+ * the AI reply check, so all three apply the same rule.
+ */
+export function allowedNextExercises(justCompletedId: string, exercises: ExerciseSummary[] = EXERCISES): ExerciseSummary[] {
+  const atGym = exercises.find((exercise) => exercise.id === justCompletedId)?.requiresGym ?? false;
+  return exercises.filter((exercise) => exercise.id !== justCompletedId && (atGym || !exercise.requiresGym));
 }
 
 /** Target reps: latest attempt × 1.1 (rounded, clamped to 5–25), else the default. */
@@ -35,6 +47,8 @@ export function targetRepsFor(exercise: ExerciseSummary, history: HistoryEntry[]
 
 /**
  * Picks the next exercise after a set, using simple, explainable rules:
+ *  0. after a home exercise, never a gym-equipment one (the user may not be
+ *     at a gym); after a gym exercise, anything goes;
  *  1. never the exercise just completed;
  *  2. prefer a different body region (upper/lower), then a different muscle group;
  *  3. among those, the exercise done least recently (never done = least recent);
@@ -51,7 +65,7 @@ export function recommendNextExercise({
   exercises?: ExerciseSummary[];
 }): NextExerciseSuggestion {
   const done = exercises.find((exercise) => exercise.id === justCompleted.exerciseId);
-  const candidates = exercises.filter((exercise) => exercise.id !== justCompleted.exerciseId);
+  const candidates = allowedNextExercises(justCompleted.exerciseId, exercises);
   if (candidates.length === 0) {
     throw new Error("recommendNextExercise needs at least one other exercise");
   }

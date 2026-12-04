@@ -73,3 +73,22 @@ describe("targetRepsFor", () => {
     expect(targetRepsFor(squat, [{ exerciseId: "squat", totalReps: 40 }])).toBe(25);
   });
 });
+
+describe("gym equipment rule", () => {
+  it("never suggests a gym exercise after a home exercise", () => {
+    for (const exercise of EXERCISES.filter((e) => !e.requiresGym)) {
+      const suggestion = recommendNextExercise({ justCompleted: done(exercise.id), history: [] });
+      expect(getExerciseById(suggestion.exerciseId)?.requiresGym).toBe(false);
+    }
+  });
+
+  it("can suggest gym exercises after a gym exercise", async () => {
+    const { allowedNextExercises } = await import("./nextExercise");
+    const allowed = allowedNextExercises("bench_press").map((e) => e.id);
+    expect(allowed).toContain("deadlift");
+    expect(allowed).toContain("squat");
+    expect(allowed).not.toContain("bench_press");
+    // After bench press (chest, upper) the first lower-body option is squat.
+    expect(recommendNextExercise({ justCompleted: done("bench_press"), history: [] }).exerciseId).toBe("squat");
+  });
+});

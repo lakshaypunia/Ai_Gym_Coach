@@ -1,3 +1,33 @@
+# AI Gym Coach v1.2: Gym Equipment Exercises
+
+Adds five exercises that need gym equipment, built on v1.1 (commit `cfe7a97`). **Checks:** 107 of 107 tests pass (22 new), and type check, lint and build pass.
+
+| Exercise | Equipment | Camera | Counting angle | Down / up | Posture checks (spoken message) |
+|----------|-----------|--------|----------------|-----------|---------------------------------|
+| Barbell Bench Press | Barbell, bench | Side-on, level with the bench | Shoulder–elbow–wrist | 95° / 155° | Forearm tilted more than 25° in the lower half ("Stack your wrists over your elbows"). Only counts while the hands are above the shoulder. |
+| Lat Pulldown | Cable machine | Facing, in front of the machine | Shoulder–elbow–wrist | 90° / 150° | Wrists at different heights ("Pull both arms evenly"). Only counts while the hands are at or above shoulder height. |
+| Barbell Deadlift | Barbell | Side-on | Shoulder–hip–knee (hip hinge) | 100° / 165° | Knee below 85° at the bottom ("Hinge at your hips, don't squat the lift"). Wrist far in front of the ankle ("Keep the bar close to your legs"). |
+| Barbell Row | Barbell | Side-on | Shoulder–elbow–wrist | 100° / 155° | Torso less than 45° forward ("Hinge further forward, chest toward the floor"). Only counts while hinged more than 30°. |
+| Tricep Pushdown | Cable machine | Side-on | Shoulder–elbow–wrist | 95° / 155° | Upper arm more than 30° from the torso ("Keep your elbows pinned to your sides"). Torso leaning more than 25° ("Stand tall, don't lean over the bar"). |
+
+All thresholds are **starting values**; tune them with a real camera at the gym.
+
+**Files changed:**
+
+| File | Change |
+|------|--------|
+| `lib/exercises/list.ts` | New `requiresGym` field on every exercise (the original six are `false`), a new `"back"` muscle group, and the five exercises. |
+| `lib/exercises/configs.ts` | The five configs, plus a shared `torsoLeanDeg()` helper. |
+| `app/workout/page.tsx` | The picker shows home exercises first, then a **Gym equipment** section using the same card style. |
+| `lib/recommend/nextExercise.ts` | New `allowedNextExercises()`. After a home exercise, "Next up" never suggests a gym exercise; after a gym exercise, anything can be suggested. |
+| `app/api/next-exercise/route.ts`, `lib/ai/buildNextExercisePrompt.ts`, `components/summary/NextExerciseCard.tsx` | The AI prompt, the JSON schema and the reply check all use that same allowed list, so the AI can't break the rule either. |
+| `lib/ai/buildPlanPrompt.ts` | Gym exercises are marked "(gym)" in the home-page plan prompt, and the AI is asked to prefer home exercises for a first session. |
+| Tests | New `lib/exercises/gymExercises.test.ts` (19): each exercise counts reps, its posture rules fire, and position checks stop false reps. 3 new gym-rule tests: 2 in the recommender, 1 in the reply checker. The plan-prompt test now also checks the gym exercise names. |
+
+**Extra manual checks (at the gym):** do 8–10 reps of each exercise with the camera placed as the tip says, and compare the app's count with your own. During the row, stand up between sets (no extra reps). During the pulldown, drop your hands to your lap (no extra reps).
+
+---
+
 # AI Gym Coach v1.1: What Changed
 
 This upgrade is built on commit `968a44d` (15 Sep 2026). The look of the app is unchanged. The only new things on screen are:

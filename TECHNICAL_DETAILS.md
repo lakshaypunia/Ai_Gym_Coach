@@ -927,3 +927,18 @@ smoothing, angle and FSM code on simulated curls. The 1€ filter's ~100 ms
 lag flattens the deepest point of fast curls, so with a 30° threshold the
 angle often never reached "down" and ~3 of 20 reps were missed. At 40° the
 pipeline counted exactly in 98% of trials at 1% landmark noise.
+
+### 20h. v1.2 — gym-equipment exercises
+
+Five configs added in `lib/exercises/configs.ts`: bench press, lat
+pulldown, deadlift (hip angle shoulder–hip–knee), barbell row and tricep
+pushdown. Three of them use `isInPosition` (§20f) to stop false reps:
+bench press and lat pulldown only count while the hands are above the
+shoulders, and the row only counts while the torso is hinged more than 30°
+(`torsoLeanDeg()`, the angle of the hip→shoulder line from vertical — the
+same idea as the lunge's torso check). Every exercise now has a
+`requiresGym` flag; `allowedNextExercises()` in `lib/recommend/nextExercise.ts`
+removes gym exercises from "Next up" after a home exercise, and the same
+list feeds the Gemini prompt, the JSON-schema enum and `parseSuggestion()`,
+so the rule-based and AI paths can't disagree. The picker renders home and
+gym exercises as two sections with the existing card component.

@@ -7,7 +7,7 @@ A personal trainer that runs in your web browser. Pick an exercise, allow the ca
 Minor Project, B.Tech IT (Semester VII), Guru Tegh Bahadur Institute of Technology (GGSIPU), New Delhi.
 Team: Lakshay Punia, Meshna Singh, Kamal Kishore Pandey, Arpit Vats. Guide: Dr. Amandeep Kaur, Head, Department of IT.
 
-> **What's new in v1.1:** the voice and camera now stop when a set ends, a "Next up" exercise suggestion appears after every set, there are three new exercises, and the AI uses Google's new SDK. See [CHANGES.md](CHANGES.md) for every change, file by file.
+> **What's new:** v1.2 adds five gym-equipment exercises (bench press, lat pulldown, deadlift, barbell row, tricep pushdown). In v1.1, the voice and camera stop when a set ends, a "Next up" suggestion appears after every set, three home exercises were added, and the AI moved to Google's new SDK. See [CHANGES.md](CHANGES.md) for every change, file by file.
 
 ---
 
@@ -32,6 +32,18 @@ Team: Lakshay Punia, Meshna Singh, Kamal Kishore Pandey, Arpit Vats. Guide: Dr. 
 | Lunge *(new)* | Side-on, full body | Front knee angle | Torso leaning, front knee past toes |
 | Shoulder Press *(new)* | Facing, head to hips | Elbow angle (hands above shoulders) | Leaning back, uneven arms |
 | Lateral Raise *(new)* | Facing, both arms | Arm raise angle | Raising too high, bent elbows |
+
+**Gym equipment** *(v1.2)*
+
+| Exercise | Equipment | Camera position | Counts on | Form checks |
+|----------|-----------|-----------------|-----------|-------------|
+| Barbell Bench Press | Barbell, bench | Side-on, level with the bench | Elbow angle (hands above shoulders) | Wrists not stacked over elbows |
+| Lat Pulldown | Cable machine | Facing, in front of the machine | Elbow angle (hands above shoulders) | Uneven pull |
+| Barbell Deadlift | Barbell | Side-on | Hip hinge angle | Squatting the lift, bar drifting forward |
+| Barbell Row | Barbell | Side-on | Elbow angle (while hinged) | Not hinged far enough |
+| Tricep Pushdown | Cable machine | Side-on | Elbow angle | Elbows drifting, leaning over the bar |
+
+After a home exercise, "Next up" only suggests home exercises; after a gym exercise it can suggest anything.
 
 ## Tech stack
 
@@ -63,7 +75,7 @@ The app works without this; it uses rule-based summaries instead. To turn on Gem
 |---------|--------------|
 | `npm run dev` | Development server |
 | `npm run build` / `npm start` | Production build and server |
-| `npm test` | Unit tests (Vitest, 85 tests) |
+| `npm test` | Unit tests (Vitest, 107 tests) |
 | `npm run lint` | ESLint |
 
 ## Project structure

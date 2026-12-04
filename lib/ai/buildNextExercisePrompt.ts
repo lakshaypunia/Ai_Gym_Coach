@@ -1,5 +1,4 @@
-import { EXERCISES } from "@/lib/exercises/list";
-import type { NextExerciseSuggestion } from "@/lib/recommend/nextExercise";
+import { allowedNextExercises, type NextExerciseSuggestion } from "@/lib/recommend/nextExercise";
 import type { SessionStats } from "./types";
 
 export function buildNextExercisePrompt(
@@ -7,10 +6,11 @@ export function buildNextExercisePrompt(
   history: SessionStats[],
   ruleSuggestion: NextExerciseSuggestion,
 ): string {
-  const allowed = EXERCISES.filter((e) => e.id !== justCompleted.exerciseId).map((e) => ({
+  const allowed = allowedNextExercises(justCompleted.exerciseId).map((e) => ({
     id: e.id,
     name: e.name,
     muscleGroup: e.muscleGroup,
+    requiresGym: e.requiresGym,
   }));
   return `You are a fitness coach. The user just finished a set. Choose the ONE exercise they should do next, and a rep target.
 Rules: pick only from the allowed list; prefer a different muscle group than the one just trained; targetReps must be a whole number from 3 to 30; reason is one short, friendly sentence (max 200 characters).

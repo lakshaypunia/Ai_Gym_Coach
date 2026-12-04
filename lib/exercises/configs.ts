@@ -313,6 +313,185 @@ const LATERAL_RAISE: ExerciseConfig = {
   ],
 };
 
+// ---------------------------------------------------------------------------
+// v1.2 gym-equipment exercises. STARTING VALUES like the v1.1 ones — tune with
+// a real camera. Each threshold follows the margin rule from the research
+// study: ~15° or more inside the range people actually reach.
+// ---------------------------------------------------------------------------
+
+/** Angle of the hip->shoulder line away from vertical (0° = upright). */
+function torsoLeanDeg(frame: PoseFrame): number | null {
+  const shoulder = frame.landmarks[L.LEFT_SHOULDER];
+  const hip = frame.landmarks[L.LEFT_HIP];
+  if (!visible(shoulder) || !visible(hip)) return null;
+  const dx = Math.abs(shoulder.x - hip.x);
+  const dy = hip.y - shoulder.y; // positive when the shoulder is above the hip
+  return (Math.atan2(dx, dy) * 180) / Math.PI;
+}
+
+const LEFT_ELBOW_JOINT = { a: L.LEFT_SHOULDER, b: L.LEFT_ELBOW, c: L.LEFT_WRIST, label: "left_elbow" };
+const LEFT_UPPER_ARM_DRIFT = { a: L.LEFT_HIP, b: L.LEFT_SHOULDER, c: L.LEFT_ELBOW, label: "left_upper_arm_drift" };
+
+const BENCH_PRESS: ExerciseConfig = {
+  id: "bench_press",
+  name: "Barbell Bench Press",
+  // Side view, lying on the bench. Bar at the chest ≈ 70–80° at the elbow,
+  // lockout ≈ 170°.
+  primaryJoint: LEFT_ELBOW_JOINT,
+  // Hands above the shoulder (image y grows downward) — i.e. holding the bar
+  // over the chest, not resting the arms by the sides.
+  isInPosition: (frame) => {
+    const wrist = frame.landmarks[L.LEFT_WRIST];
+    const shoulder = frame.landmarks[L.LEFT_SHOULDER];
+    if (!visible(wrist) || !visible(shoulder)) return false;
+    return wrist.y < shoulder.y;
+  },
+  downThresholdDeg: 95,
+  upThresholdDeg: 155,
+  formRules: [
+    {
+      id: "wrists_over_elbows",
+      message: "Stack your wrists over your elbows",
+      severity: "warning",
+      check: (frame, angles) => {
+        // Judge only in the lower half of the press.
+        const elbowAngle = angles.left_elbow;
+        if (elbowAngle === undefined || elbowAngle > 120) return false;
+        const elbow = frame.landmarks[L.LEFT_ELBOW];
+        const wrist = frame.landmarks[L.LEFT_WRIST];
+        if (!visible(elbow) || !visible(wrist)) return false;
+        const up = elbow.y - wrist.y;
+        if (up <= 0) return false;
+        const forearmTiltDeg = (Math.atan2(Math.abs(wrist.x - elbow.x), up) * 180) / Math.PI;
+        return forearmTiltDeg > 25;
+      },
+    },
+  ],
+};
+
+const LAT_PULLDOWN: ExerciseConfig = {
+  id: "lat_pulldown",
+  name: "Lat Pulldown",
+  // Facing the camera, seated. Bar at the upper chest ≈ 50–70° at the elbow;
+  // arms up ≈ 165° (the machine rarely allows a full 180°).
+  primaryJoint: LEFT_ELBOW_JOINT,
+  // Hands at or above shoulder height, so dropping the arms to the lap
+  // between sets can't count as a rep.
+  isInPosition: (frame) => {
+    const wrist = frame.landmarks[L.LEFT_WRIST];
+    const shoulder = frame.landmarks[L.LEFT_SHOULDER];
+    if (!visible(wrist) || !visible(shoulder)) return false;
+    return wrist.y < shoulder.y + 0.05;
+  },
+  downThresholdDeg: 90,
+  upThresholdDeg: 150,
+  formRules: [
+    {
+      id: "uneven_pull",
+      message: "Pull both arms evenly",
+      severity: "warning",
+      check: (frame) => {
+        const lw = frame.landmarks[L.LEFT_WRIST];
+        const rw = frame.landmarks[L.RIGHT_WRIST];
+        if (!visible(lw) || !visible(rw)) return false;
+        return Math.abs(lw.y - rw.y) > 0.08;
+      },
+    },
+  ],
+};
+
+const DEADLIFT: ExerciseConfig = {
+  id: "deadlift",
+  name: "Barbell Deadlift",
+  // Side view. Hip angle (shoulder-hip-knee): bottom ≈ 50–80°, lockout ≈ 175°.
+  primaryJoint: { a: L.LEFT_SHOULDER, b: L.LEFT_HIP, c: L.LEFT_KNEE, label: "left_hip" },
+  secondaryJoints: [{ a: L.LEFT_HIP, b: L.LEFT_KNEE, c: L.LEFT_ANKLE, label: "left_knee" }],
+  downThresholdDeg: 100,
+  upThresholdDeg: 165,
+  formRules: [
+    {
+      id: "squatting_the_lift",
+      message: "Hinge at your hips, don't squat the lift",
+      severity: "warning",
+      check: (_frame, angles) => {
+        const hip = angles.left_hip;
+        const knee = angles.left_knee;
+        if (hip === undefined || knee === undefined || hip > 110) return false;
+        return knee < 85;
+      },
+    },
+    {
+      id: "bar_drifting",
+      message: "Keep the bar close to your legs",
+      severity: "warning",
+      check: (frame, angles) => {
+        const hip = angles.left_hip;
+        if (hip === undefined || hip > 150) return false;
+        const wrist = frame.landmarks[L.LEFT_WRIST];
+        const ankle = frame.landmarks[L.LEFT_ANKLE];
+        const knee = frame.landmarks[L.LEFT_KNEE];
+        if (!visible(wrist) || !visible(ankle) || !visible(knee)) return false;
+        const shin = Math.hypot(knee.x - ankle.x, knee.y - ankle.y);
+        return Math.abs(wrist.x - ankle.x) > 0.5 * shin;
+      },
+    },
+  ],
+};
+
+const BARBELL_ROW: ExerciseConfig = {
+  id: "barbell_row",
+  name: "Barbell Row",
+  // Side view, hinged forward. Arms hanging ≈ 165°, bar to the stomach ≈ 70–90°.
+  primaryJoint: LEFT_ELBOW_JOINT,
+  // Only count while hinged forward (> 30° from upright): standing up and
+  // letting the arms hang would otherwise look like the bottom of a rep.
+  isInPosition: (frame) => {
+    const lean = torsoLeanDeg(frame);
+    return lean !== null && lean > 30;
+  },
+  downThresholdDeg: 100,
+  upThresholdDeg: 155,
+  formRules: [
+    {
+      id: "hinge_deeper",
+      message: "Hinge further forward, chest toward the floor",
+      severity: "warning",
+      check: (frame) => {
+        const lean = torsoLeanDeg(frame);
+        return lean !== null && lean < 45;
+      },
+    },
+  ],
+};
+
+const TRICEP_PUSHDOWN: ExerciseConfig = {
+  id: "tricep_pushdown",
+  name: "Tricep Pushdown",
+  // Side view at a cable stack. Start (hands at chest) ≈ 70–85° at the elbow,
+  // arms straight ≈ 170°. "Down" in FSM terms is the bent-elbow start.
+  primaryJoint: LEFT_ELBOW_JOINT,
+  secondaryJoints: [LEFT_UPPER_ARM_DRIFT],
+  downThresholdDeg: 95,
+  upThresholdDeg: 155,
+  formRules: [
+    {
+      id: "elbows_pinned",
+      message: "Keep your elbows pinned to your sides",
+      severity: "warning",
+      check: (_frame, angles) => (angles.left_upper_arm_drift ?? 0) > 30,
+    },
+    {
+      id: "stand_tall",
+      message: "Stand tall, don't lean over the bar",
+      severity: "warning",
+      check: (frame) => {
+        const lean = torsoLeanDeg(frame);
+        return lean !== null && lean > 25;
+      },
+    },
+  ],
+};
+
 export const EXERCISE_CONFIGS: Record<string, ExerciseConfig> = {
   [BICEP_CURL.id]: BICEP_CURL,
   [SQUAT.id]: SQUAT,
@@ -320,6 +499,11 @@ export const EXERCISE_CONFIGS: Record<string, ExerciseConfig> = {
   [LUNGE.id]: LUNGE,
   [SHOULDER_PRESS.id]: SHOULDER_PRESS,
   [LATERAL_RAISE.id]: LATERAL_RAISE,
+  [BENCH_PRESS.id]: BENCH_PRESS,
+  [LAT_PULLDOWN.id]: LAT_PULLDOWN,
+  [DEADLIFT.id]: DEADLIFT,
+  [BARBELL_ROW.id]: BARBELL_ROW,
+  [TRICEP_PUSHDOWN.id]: TRICEP_PUSHDOWN,
 };
 
 /** Returns the FSM config for an exercise id, or undefined if rep counting

@@ -37,7 +37,7 @@ describe("fallbackSummary", () => {
 describe("buildPlanPrompt", () => {
   it("lists every exercise, including the new ones", () => {
     const prompt = buildPlanPrompt([]);
-    for (const name of ["bicep curl", "squat", "push-up", "lunge", "shoulder press", "lateral raise"]) {
+    for (const name of ["bicep curl", "squat", "push-up", "lunge", "shoulder press", "lateral raise", "barbell deadlift (gym)", "tricep pushdown (gym)"]) {
       expect(prompt).toContain(name);
     }
   });

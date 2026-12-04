@@ -9,7 +9,15 @@ export default function WorkoutPickerPage() {
         Your camera feed stays on-device — pose data never leaves the browser.
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {EXERCISES.map((exercise) => (
+        {EXERCISES.filter((exercise) => !exercise.requiresGym).map((exercise) => (
+          <ExerciseCard key={exercise.id} exercise={exercise} />
+        ))}
+      </div>
+
+      <h2 className="mb-2 mt-12 text-xl font-semibold tracking-tight">Gym equipment</h2>
+      <p className="mb-6 text-sm text-muted">Barbell, bench and cable-machine exercises.</p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {EXERCISES.filter((exercise) => exercise.requiresGym).map((exercise) => (
           <ExerciseCard key={exercise.id} exercise={exercise} />
         ))}
       </div>

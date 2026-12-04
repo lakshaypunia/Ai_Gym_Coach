@@ -17,7 +17,7 @@ describe("parseSuggestion", () => {
   });
 
   it("rejects unknown or excluded exercise ids", () => {
-    expect(parseSuggestion({ ...valid, exerciseId: "deadlift" }, EXERCISES)).toBeNull();
+    expect(parseSuggestion({ ...valid, exerciseId: "burpee" }, EXERCISES)).toBeNull();
     expect(parseSuggestion(valid, EXERCISES, "squat")).toBeNull();
   });
 
@@ -38,5 +38,14 @@ describe("parseSuggestion", () => {
     expect(parseSuggestion("not json", EXERCISES)).toBeNull();
     expect(parseSuggestion(null, EXERCISES)).toBeNull();
     expect(parseSuggestion(42, EXERCISES)).toBeNull();
+  });
+});
+
+describe("parseSuggestion with the allowed list", () => {
+  it("rejects a gym exercise when only home exercises are allowed", async () => {
+    const { allowedNextExercises } = await import("./nextExercise");
+    const allowed = allowedNextExercises("squat");
+    expect(parseSuggestion({ exerciseId: "bench_press", targetReps: 8, reason: "Chest day." }, allowed)).toBeNull();
+    expect(parseSuggestion({ exerciseId: "pushup", targetReps: 10, reason: "Chest next." }, allowed)?.exerciseId).toBe("pushup");
   });
 });

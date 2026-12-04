@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { EXERCISES, getExerciseById } from "@/lib/exercises/list";
+import { getExerciseById } from "@/lib/exercises/list";
 import { getHistory } from "@/lib/storage/history";
-import { recommendNextExercise, type NextExerciseSuggestion } from "@/lib/recommend/nextExercise";
+import {
+  allowedNextExercises,
+  recommendNextExercise,
+  type NextExerciseSuggestion,
+} from "@/lib/recommend/nextExercise";
 import { parseSuggestion } from "@/lib/recommend/parseSuggestion";
 import type { SessionStats } from "@/lib/ai/types";
 
@@ -48,7 +52,7 @@ export function NextExerciseCard({ stats, onStart }: NextExerciseCardProps) {
       .then((res) => res.json())
       .then((data: { suggestion?: unknown; fallback?: boolean }) => {
         if (data.fallback) return; // server used the same rules; keep what's shown
-        const parsed = parseSuggestion(data.suggestion, EXERCISES, stats.exerciseId);
+        const parsed = parseSuggestion(data.suggestion, allowedNextExercises(stats.exerciseId), stats.exerciseId);
         if (parsed) setSuggestion(parsed);
       })
       .catch(() => {

@@ -1,8 +1,7 @@
 import { Type } from "@google/genai";
 import { generateText } from "@/lib/ai/geminiClient";
 import { buildNextExercisePrompt } from "@/lib/ai/buildNextExercisePrompt";
-import { EXERCISES } from "@/lib/exercises/list";
-import { recommendNextExercise } from "@/lib/recommend/nextExercise";
+import { allowedNextExercises, recommendNextExercise } from "@/lib/recommend/nextExercise";
 import { parseSuggestion } from "@/lib/recommend/parseSuggestion";
 import type { SessionStats } from "@/lib/ai/types";
 
@@ -25,6 +24,7 @@ export async function POST(req: Request) {
   }
   const history = Array.isArray(body.history) ? body.history.slice(0, MAX_HISTORY) : [];
   const ruleSuggestion = recommendNextExercise({ justCompleted, history });
+  const allowed = allowedNextExercises(justCompleted.exerciseId);
 
   try {
     const text = await generateText(buildNextExercisePrompt(justCompleted, history, ruleSuggestion), {
@@ -32,14 +32,14 @@ export async function POST(req: Request) {
       responseSchema: {
         type: Type.OBJECT,
         properties: {
-          exerciseId: { type: Type.STRING, enum: EXERCISES.map((e) => e.id) },
+          exerciseId: { type: Type.STRING, enum: allowed.map((e) => e.id) },
           targetReps: { type: Type.INTEGER },
           reason: { type: Type.STRING },
         },
         required: ["exerciseId", "targetReps", "reason"],
       },
     });
-    const suggestion = parseSuggestion(text, EXERCISES, justCompleted.exerciseId);
+    const suggestion = parseSuggestion(text, allowed, justCompleted.exerciseId);
     if (!suggestion) throw new Error(`Invalid next-exercise reply from Gemini: ${text.slice(0, 200)}`);
     return Response.json({ suggestion });
   } catch (error) {
