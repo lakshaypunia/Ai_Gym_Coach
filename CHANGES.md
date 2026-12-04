@@ -1,3 +1,11 @@
+# AI Gym Coach v1.3.1: History Chart Fix and Research Scripts
+
+- **History chart tooltip fix** (`app/history/page.tsx`): when several sessions shared a date (for example three on 19 Nov), tapping any of those bars showed the first one's reps. The bars were keyed by the date text, so the chart treated them as one category. Each bar now has a unique key, the axis still shows the date, and the tooltip shows the exercise and time, e.g. "Squat · Nov 19, 1:30 PM · Reps: 10".
+- **No black frame after tapping the chart** (`app/globals.css`): the chart's keyboard-focus outline is hidden after a mouse click or tap, and still shown for keyboard users.
+- **Research simulation in the repo** (`research/`, `npm run research`): the scripts behind the paper's results and the presentation charts, now reproducible by anyone. See `research/README.md`. Adds `tsx` as a dev dependency.
+
+---
+
 # AI Gym Coach v1.3: Left and Right Rep Counting
 
 Built on v1.2 (commit `aaa161d`). **Checks:** 120 of 120 tests pass (13 new), and type check, lint and build pass.

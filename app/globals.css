@@ -104,3 +104,10 @@ body {
 .animate-modal-pop {
   animation: modal-pop 0.18s ease-out;
 }
+
+/* Recharts makes the chart focusable for keyboard users. Hide the focus
+   ring after a mouse click or tap (it showed as a thick black frame on
+   phones), but keep it for keyboard navigation. */
+.recharts-wrapper :focus:not(:focus-visible) {
+  outline: none;
+}

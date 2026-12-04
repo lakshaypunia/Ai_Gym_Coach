@@ -77,6 +77,7 @@ The app works without this; it uses rule-based summaries instead. To turn on Gem
 | `npm run build` / `npm start` | Production build and server |
 | `npm test` | Unit tests (Vitest, 120 tests) |
 | `npm run lint` | ESLint |
+| `npm run research` | Re-runs the research simulation behind the paper and slides (see `research/README.md`) |
 
 ## Project structure
 
@@ -108,6 +109,7 @@ lib/
 - [CHANGES.md](CHANGES.md): what changed in v1.1, file by file, plus a manual test checklist.
 - [TECHNICAL_DETAILS.md](TECHNICAL_DETAILS.md): how every part works, in depth.
 - [DEPLOY.md](DEPLOY.md): deploying to Render.
+- [research/README.md](research/README.md): the research simulation and how to re-run it.
 
 ## Privacy
 

@@ -63,10 +63,17 @@ export default function HistoryPage() {
     );
   }
 
-  const chartData = [...history].reverse().map((record) => ({
+  // Each bar gets a unique key (its position). Using the date text itself as
+  // the key broke the tooltip when several sessions shared a date: the chart
+  // treated every "19 Nov" bar as the same category and always showed the
+  // first one's reps.
+  const chartData = [...history].reverse().map((record, index) => ({
+    key: String(index),
     label: formatShortDate(record.date),
+    title: `${record.exerciseName} · ${formatDateTime(record.date)}`,
     reps: record.totalReps,
   }));
+  const chartEntry = (key: unknown) => chartData[Number(key)];
 
   return (
     <div className="mx-auto w-full max-w-3xl flex-1 px-6 py-16">
@@ -92,7 +99,8 @@ export default function HistoryPage() {
           <BarChart data={chartData}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
             <XAxis
-              dataKey="label"
+              dataKey="key"
+              tickFormatter={(key) => chartEntry(key)?.label ?? ""}
               stroke="var(--muted)"
               fontSize={12}
               tickLine={false}
@@ -114,6 +122,7 @@ export default function HistoryPage() {
                 fontSize: 12,
               }}
               labelStyle={{ color: "var(--foreground)" }}
+              labelFormatter={(key) => chartEntry(key)?.title ?? ""}
             />
             <Bar dataKey="reps" name="Reps" fill="var(--accent)" radius={[4, 4, 0, 0]} />
           </BarChart>
